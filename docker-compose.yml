@@ -1,0 +1,103 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - app-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: events_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+
+  service-utilisateurs:
+    build: ./service-utilisateurs
+    container_name: service-utilisateurs
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      MONGODB_URI: mongodb://mongodb:27017/users
+    depends_on:
+      - mongodb
+    networks:
+      - app-network
+
+  service-evenements:
+    build: ./service-evenements
+    container_name: service-evenements
+    ports:
+      - "3002:3002"
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/events_db
+    depends_on:
+      - postgres
+    networks:
+      - app-network
+
+  service-reservations:
+    build: ./service-reservations
+    container_name: service-reservations
+    ports:
+      - "3003:3003"
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/events_db
+      EVENTS_SERVICE_URL: http://service-evenements:3002
+      PAYMENTS_SERVICE_URL: http://service-paiements:3004
+    depends_on:
+      - postgres
+      - service-evenements
+      - service-paiements
+    networks:
+      - app-network
+
+  service-paiements:
+    build: ./service-paiements
+    container_name: service-paiements
+    ports:
+      - "3004:3004"
+    environment:
+      PORT: 3004
+    networks:
+      - app-network
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "5173:80"
+    environment:
+      VITE_USERS_API: http://localhost:3001
+      VITE_EVENTS_API: http://localhost:3002
+      VITE_RESERVATIONS_API: http://localhost:3003
+      VITE_PAYMENTS_API: http://localhost:3004
+    depends_on:
+      - service-utilisateurs
+      - service-evenements
+      - service-reservations
+      - service-paiements
+    networks:
+      - app-network
+
+volumes:
+  mongodb_data:
+  postgres_data:
+
+networks:
+  app-network:
+    driver: bridge
