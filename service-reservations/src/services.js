@@ -67,8 +67,40 @@ async function callEventsIncrement(baseUrl, eventId, increment) {
   }
 }
 
+async function callUser(baseUrl, userId) {
+  const url = `${baseUrl.replace(/\/$/, '')}/users/${userId}`;
+  try {
+    const res = await request('GET', url);
+    if (res.status !== 200) {
+      console.warn('[callUser]', res.status, url, res.data);
+      return null;
+    }
+    return res.data;
+  } catch (err) {
+    console.error('[callUser] erreur', url, err.message);
+    return null;
+  }
+}
+
+async function callEvent(baseUrl, eventId) {
+  const url = `${baseUrl.replace(/\/$/, '')}/events/${eventId}`;
+  try {
+    const res = await request('GET', url);
+    if (res.status !== 200) {
+      console.warn('[callEvent]', res.status, url, res.data);
+      return null;
+    }
+    return res.data;
+  } catch (err) {
+    console.error('[callEvent] erreur', url, err.message);
+    return null;
+  }
+}
+
 module.exports = {
   callPayments,
   callEventsDecrement,
   callEventsIncrement,
+  callUser,
+  callEvent,
 };

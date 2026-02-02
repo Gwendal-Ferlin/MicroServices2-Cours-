@@ -1,6 +1,7 @@
 const express = require('express');
 const { pool } = require('../db');
-const { callPayments, callEventsDecrement, callEventsIncrement } = require('../services');
+const { callPayments, callEventsDecrement, callEventsIncrement, callUser, callEvent } = require('../services');
+const { sendConfirmationEmail } = require('../mail');
 
 const router = express.Router();
 
@@ -100,6 +101,46 @@ router.post('/', async (req, res) => {
     const updated = await pool.query('SELECT * FROM reservations WHERE id = $1', [
       reservation.id,
     ]);
+
+    const usersUrl = process.env.USERS_SERVICE_URL || 'http://localhost:3001';
+    const [user, event] = await Promise.all([
+      callUser(usersUrl, userId),
+      callEvent(eventsUrl, eventId),
+    ]);
+
+    console.log('[Email] Réservation confirmée', {
+      reservationId: reservation.id,
+      userId,
+      userEmail: user?.email ?? null,
+      eventTitle: event?.title ?? null,
+      usersUrl,
+    });
+    if (!user) {
+      console.error('[Email] Utilisateur non récupéré (service Utilisateurs)', { userId, usersUrl });
+    } else if (!user.email) {
+      console.error('[Email] Utilisateur sans email', { userId });
+    }
+    if (!event) {
+      console.warn('[Email] Événement non récupéré (service Événements)', { eventId });
+    }
+
+    if (user?.email) {
+      console.log('[Email] Envoi confirmation vers', user.email);
+      sendConfirmationEmail({
+        to: user.email,
+        userName: user.name,
+        eventTitle: event?.title ?? 'Événement',
+        eventDate: event?.event_date,
+        eventPlace: event?.place,
+        nbPlaces: nb,
+        reservationId: reservation.id,
+      })
+        .then(() => console.log('[Email] Envoyé avec succès à', user.email))
+        .catch((err) => console.error('[Email] Échec envoi:', err.message, err));
+    } else {
+      console.warn('[Email] Pas d\'email envoyé (pas d\'email utilisateur)');
+    }
+
     res.status(201).json(rowToReservation(updated.rows[0]));
   } catch (err) {
     res.status(500).json({ error: err.message });
